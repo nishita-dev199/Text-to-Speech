@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: speak-the-text-api
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOCAL_STORE_FALLBACK
+        value: "false"
+      - key: UPLOAD_DIR
+        value: /tmp/stt-uploads
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: APP_ACCESS_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+

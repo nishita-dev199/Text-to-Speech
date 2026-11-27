@@ -61,3 +61,12 @@ export const clearSession = asyncHandler(async (req, res) => {
   })
 })
 
+export const getWsToken = asyncHandler(async (req, res) => {
+  res.json({
+    success: true,
+    data: {
+      wsToken: createSessionToken(60_000),
+    },
+  })
+})
+

@@ -30,6 +30,12 @@ const resolvedDataDir = path.isAbsolute(dataDirEnv)
   ? dataDirEnv
   : path.resolve(serverDir, dataDirEnv)
 
+const corsOriginRaw = process.env.CORS_ORIGIN ?? 'http://localhost:5173'
+const corsOrigins = corsOriginRaw
+  .split(',')
+  .map((item) => item.trim())
+  .filter(Boolean)
+
 const ephemeralSessionSecret = randomBytes(32).toString('hex')
 
 export const env = {
@@ -37,7 +43,7 @@ export const env = {
   repoRoot,
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: toNumber(process.env.PORT, 3000),
-  corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+  corsOrigin: corsOrigins.length === 1 ? corsOrigins[0] : corsOrigins,
   auth: {
     accessKey: process.env.APP_ACCESS_KEY ?? '',
     sessionSecret: process.env.SESSION_SECRET || ephemeralSessionSecret,
@@ -48,6 +54,7 @@ export const env = {
     aiMaxRequests: toNumber(process.env.AI_RATE_LIMIT_MAX, 30),
   },
   databaseUrl: process.env.DATABASE_URL ?? null,
+  dbSsl: toBoolean(process.env.DB_SSL, false),
   db: {
     host: process.env.DB_HOST ?? 'localhost',
     port: toNumber(process.env.DB_PORT, 5432),

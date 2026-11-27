@@ -1,5 +1,6 @@
 export const APP_NAME = 'Speak the TEXT'
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
+export const WS_BASE_URL = (import.meta.env.VITE_WS_BASE_URL ?? '').replace(/\/$/, '')
 
 export const SOURCE_LANGUAGES = [
   { id: 'auto', label: 'Auto-detect (85+ languages)', short: 'AUTO', locale: 'auto' },

@@ -3,6 +3,11 @@ import env from './env.js'
 
 const { Pool } = pg
 
+const isRemoteDbUrl = Boolean(
+  env.databaseUrl && !/localhost|127\.0\.0\.1/i.test(env.databaseUrl),
+)
+const useSsl = env.dbSsl || isRemoteDbUrl
+
 const credentials = env.databaseUrl
   ? { connectionString: env.databaseUrl }
   : {
@@ -15,9 +20,10 @@ const credentials = env.databaseUrl
 
 export const pool = new Pool({
   ...credentials,
+  ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   max: 10,
   idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 3_000,
+  connectionTimeoutMillis: 5_000,
 })
 
 export function isConnectionError(error) {

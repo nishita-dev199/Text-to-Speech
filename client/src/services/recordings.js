@@ -4,6 +4,7 @@ import { apiRequest } from './api.js'
 export const recordingsService = {
   getHealth: () => apiRequest('/health'),
   getSession: () => apiRequest('/auth/session'),
+  getWsToken: () => apiRequest('/auth/ws-token'),
   unlockSession: (passcode) =>
     apiRequest('/auth/session', {
       method: 'POST',

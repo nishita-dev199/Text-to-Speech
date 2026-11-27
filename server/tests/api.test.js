@@ -16,7 +16,7 @@ process.env.APP_ACCESS_KEY = ''
 const { default: app } = await import('../src/app.js')
 const { resolveBcp47, getLanguageName } = await import('../src/config/languages.js')
 const { closeDatabase } = await import('../src/config/database.js')
-const { createRateLimiter, errorHandler } = await import('../src/middleware/index.js')
+const { createRateLimiter, errorHandler, isRequestAuthorized } = await import('../src/middleware/index.js')
 
 let server
 let baseUrl
@@ -199,5 +199,26 @@ describe('API endpoints', () => {
     assert.equal(noKeyRes.status, 503)
     const noKeyBody = await noKeyRes.json()
     assert.equal(/GEMINI_API_KEY/i.test(noKeyBody.message), false)
+  })
+
+  it('GET /api/auth/ws-token requires auth and issues a valid WebSocket protocol token', async () => {
+    const unauthWsToken = await fetch(`${baseUrl}/api/auth/ws-token`)
+    assert.equal(unauthWsToken.status, 401)
+
+    const tokenRes = await fetch(`${baseUrl}/api/auth/ws-token`, {
+      headers: { Cookie: sessionCookie },
+    })
+    assert.equal(tokenRes.status, 200)
+    const wsToken = (await tokenRes.json()).data?.wsToken
+    assert.ok(wsToken)
+
+    assert.equal(
+      isRequestAuthorized({ headers: { 'sec-websocket-protocol': `stt-auth, ${wsToken}` } }),
+      true,
+    )
+    assert.equal(
+      isRequestAuthorized({ headers: { 'sec-websocket-protocol': 'stt-auth, invalid.token' } }),
+      false,
+    )
   })
 })

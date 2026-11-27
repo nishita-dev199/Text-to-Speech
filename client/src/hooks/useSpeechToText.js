@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { SOURCE_LANGUAGES } from '../utils/constants.js'
+import { recordingsService } from '../services/recordings.js'
+import { SOURCE_LANGUAGES, WS_BASE_URL } from '../utils/constants.js'
 
 function getRecognitionCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null
@@ -263,12 +264,22 @@ export function useSpeechToText({ languageId = 'auto', mode = 'VERBATIM', gemini
     }
 
     if (geminiConfigured) {
+      let wsProtocols
+      try {
+        const tokenResponse = await recordingsService.getWsToken()
+        const wsToken = tokenResponse?.data?.wsToken
+        if (wsToken) wsProtocols = ['stt-auth', wsToken]
+      } catch {}
+
+      if (!shouldListenRef.current) return
+
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const wsUrl = `${protocol}//${window.location.host}/ws/transcribe?language=${encodeURIComponent(
+      const wsBase = WS_BASE_URL || `${protocol}//${window.location.host}`
+      const wsUrl = `${wsBase}/ws/transcribe?language=${encodeURIComponent(
         langRef.current,
       )}&mode=${encodeURIComponent(modeRef.current)}`
 
-      const ws = new WebSocket(wsUrl)
+      const ws = wsProtocols ? new WebSocket(wsUrl, wsProtocols) : new WebSocket(wsUrl)
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
       setEngine('gemini-live')

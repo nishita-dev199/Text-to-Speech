@@ -6,6 +6,7 @@ import routes from './routes/index.js'
 
 const app = express()
 
+app.set('trust proxy', 1)
 app.disable('x-powered-by')
 app.use(cors({ origin: env.corsOrigin, credentials: true }))
 app.use(express.json({ limit: '1mb' }))

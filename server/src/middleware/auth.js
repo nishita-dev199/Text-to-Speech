@@ -9,11 +9,11 @@ function signPayload(payloadB64) {
   return createHmac('sha256', env.auth.sessionSecret).update(payloadB64).digest('base64url')
 }
 
-export function createSessionToken() {
+export function createSessionToken(ttlMs = SESSION_TTL_MS) {
   const payload = Buffer.from(
     JSON.stringify({
       iat: Date.now(),
-      exp: Date.now() + SESSION_TTL_MS,
+      exp: Date.now() + ttlMs,
     }),
   ).toString('base64url')
   const sig = signPayload(payload)
@@ -68,6 +68,14 @@ export function isRequestAuthorized(req) {
       const a = Buffer.from(bearerToken)
       const b = Buffer.from(env.auth.accessKey)
       if (a.length === b.length && timingSafeEqual(a, b)) return true
+    }
+  }
+
+  const protocolHeader = String(req.headers?.['sec-websocket-protocol'] || '')
+  if (protocolHeader) {
+    const protocols = protocolHeader.split(',').map((item) => item.trim())
+    if (protocols[0] === 'stt-auth' && verifySessionToken(protocols[1])) {
+      return true
     }
   }
 

@@ -12,7 +12,10 @@ function sendJson(socket, payload) {
 }
 
 export function attachLiveTranscribeWebSocket(httpServer) {
-  const wss = new WebSocketServer({ noServer: true })
+  const wss = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (protocols) => (protocols.has('stt-auth') ? 'stt-auth' : false),
+  })
 
   httpServer.on('upgrade', (request, socket, head) => {
     const reqUrl = new URL(request.url ?? '/', `http://${request.headers.host || 'localhost'}`)
