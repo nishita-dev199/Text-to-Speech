@@ -2,7 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LuCopy, LuDownload, LuLock, LuSave, LuTrash2, LuVolume2 } from 'react-icons/lu'
 import { Card } from '../components/common/index.js'
 import { AppLayout } from '../components/layout/index.js'
-import { HistoryPanel, LanguageToggle, RecorderPanel, TranscriptColumns } from '../components/speech/index.js'
+import {
+  HistoryPanel,
+  LanguageToggle,
+  RealtimeHistorySync,
+  RecorderPanel,
+  TranscriptColumns,
+} from '../components/speech/index.js'
 import { useHistory, useLiveTranslation, useSpeechToText } from '../hooks/index.js'
 import { recordingsService } from '../services/recordings.js'
 import { getLanguageLabel } from '../utils/constants.js'
@@ -291,6 +297,12 @@ export default function HomePage() {
 
   return (
     <AppLayout onOpenHistory={() => setHistoryOpen(true)}>
+      <RealtimeHistorySync
+        enabled={auth.authenticated}
+        onRows={history.syncFromRealtime}
+        onStatusChange={history.setRealtimeStatus}
+        onRegisterAwaitTxId={history.registerAwaitTxId}
+      />
       {auth.checked && auth.requiresPasscode && !auth.authenticated ? (
         <section className="mx-auto mt-10 max-w-md">
           <Card
@@ -467,6 +479,7 @@ export default function HomePage() {
         open={historyOpen}
         items={history.items}
         loading={history.loading}
+        realtimeStatus={history.realtimeStatus}
         onClose={() => setHistoryOpen(false)}
         onRestore={restore}
         onRemove={history.remove}

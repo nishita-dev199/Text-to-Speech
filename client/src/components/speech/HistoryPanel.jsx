@@ -3,8 +3,24 @@ import { recordingsService } from '../../services/recordings.js'
 import { getLanguageLabel } from '../../utils/constants.js'
 import { formatDate, formatDuration } from '../../utils/format.js'
 
-export default function HistoryPanel({ open, items, loading, onClose, onRestore, onRemove, onClear }) {
+export default function HistoryPanel({
+  open,
+  items,
+  loading,
+  realtimeStatus = 'off',
+  onClose,
+  onRestore,
+  onRemove,
+  onClear,
+}) {
   if (!open) return null
+
+  const syncLabel =
+    realtimeStatus === 'live'
+      ? 'Live sync'
+      : realtimeStatus === 'connecting' || realtimeStatus === 'stale'
+        ? 'Syncing…'
+        : null
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-ink/35" onClick={onClose}>
@@ -15,7 +31,19 @@ export default function HistoryPanel({ open, items, loading, onClose, onRestore,
       >
         <header className="flex items-center justify-between border-b border-ink/8 px-5 py-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink/45">Saved sessions</p>
+            <div className="flex items-center gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink/45">Saved sessions</p>
+              {syncLabel && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-ink/12 bg-mist px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/70">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      realtimeStatus === 'live' ? 'bg-emerald-600' : 'bg-amber-500'
+                    }`}
+                  />
+                  {syncLabel}
+                </span>
+              )}
+            </div>
             <h2 className="text-xl font-semibold">Saved recordings</h2>
           </div>
           <button

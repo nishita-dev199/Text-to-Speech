@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { recordingsService } from '../services/recordings.js'
 import { HISTORY_KEY, HISTORY_LIMIT } from '../utils/constants.js'
 
@@ -29,13 +29,31 @@ function normalizeItem(record) {
     segments: Array.isArray(record.segments) ? record.segments : [],
     hasAudio: Boolean(record.has_audio ?? record.hasAudio ?? record.storage_path),
     durationSeconds: record.duration_seconds ?? record.durationSeconds ?? 0,
-    createdAt: record.created_at ?? record.createdAt ?? new Date().toISOString(),
+    createdAt: (() => {
+      const value = record.created_at ?? record.createdAt
+      if (value instanceof Date) return value.toISOString()
+      return value ?? new Date().toISOString()
+    })(),
   }
 }
 
 export function useHistory(enabled = true) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
+  const [realtimeStatus, setRealtimeStatus] = useState('off')
+  const awaitTxIdRef = useRef(null)
+
+  const registerAwaitTxId = useCallback((fn) => {
+    awaitTxIdRef.current = typeof fn === 'function' ? fn : null
+  }, [])
+
+  const syncFromRealtime = useCallback((rows) => {
+    if (!Array.isArray(rows)) return
+    const normalized = rows.slice(0, HISTORY_LIMIT).map(normalizeItem)
+    setItems(normalized)
+    writeCache(normalized)
+    setLoading(false)
+  }, [])
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -106,7 +124,11 @@ export function useHistory(enabled = true) {
 
       try {
         const response = await recordingsService.create(payload)
-        return addRecord(response.data)
+        const item = addRecord(response.data)
+        if (response?.data?.txid && awaitTxIdRef.current) {
+          awaitTxIdRef.current(response.data.txid, 10_000).catch(() => {})
+        }
+        return item
       } catch (error) {
         if (source?.trim()) {
           return addRecord({
@@ -138,7 +160,10 @@ export function useHistory(enabled = true) {
 
   const remove = useCallback(async (id) => {
     try {
-      await recordingsService.remove(id)
+      const response = await recordingsService.remove(id)
+      if (response?.data?.txid && awaitTxIdRef.current) {
+        awaitTxIdRef.current(response.data.txid, 10_000).catch(() => {})
+      }
     } catch {}
     setItems((prev) => {
       const next = prev.filter((item) => item.id !== id)
@@ -153,5 +178,17 @@ export function useHistory(enabled = true) {
     writeCache([])
   }, [items])
 
-  return { items, loading, addRecord, saveSession, loadRecord, remove, clearAll }
+  return {
+    items,
+    loading,
+    realtimeStatus,
+    setRealtimeStatus,
+    syncFromRealtime,
+    registerAwaitTxId,
+    addRecord,
+    saveSession,
+    loadRecord,
+    remove,
+    clearAll,
+  }
 }

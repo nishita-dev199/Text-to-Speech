@@ -1,30 +1,52 @@
 import pg from 'pg'
 import env from './env.js'
+import logger from '../utils/logger.js'
 
 const { Pool } = pg
 
-const isRemoteDbUrl = Boolean(
-  env.databaseUrl && !/localhost|127\.0\.0\.1/i.test(env.databaseUrl),
-)
-const useSsl = env.dbSsl || isRemoteDbUrl
-
-const credentials = env.databaseUrl
-  ? { connectionString: env.databaseUrl }
-  : {
+function buildPoolConfig(connectionString, max = 10) {
+  if (!connectionString) {
+    return {
       host: env.db.host,
       port: env.db.port,
       database: env.db.name,
       user: env.db.user,
       password: env.db.password,
+      ...(env.dbSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+      max,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
     }
+  }
 
-export const pool = new Pool({
-  ...credentials,
-  ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
-  max: 10,
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 5_000,
-})
+  const normalizedUrl = connectionString.replace(/sslmode=require\b/gi, 'sslmode=verify-full')
+  const isRemote = !/localhost|127\.0\.0\.1/i.test(normalizedUrl)
+  const hasExplicitSslMode = /sslmode=/i.test(normalizedUrl)
+  const needsFallbackSsl = (env.dbSsl || isRemote) && !hasExplicitSslMode
+
+  return {
+    connectionString: normalizedUrl,
+    ...(needsFallbackSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    max,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  }
+}
+
+export function createPool(connectionString = env.databaseUrl, max = 10) {
+  const createdPool = new Pool(buildPoolConfig(connectionString, max))
+  // Prevent unhandled error events from crashing the process when Neon compute scales to zero.
+  createdPool.on('error', (error) => {
+    logger.warn(`PostgreSQL idle client error: ${error.message}`)
+  })
+  return createdPool
+}
+
+export function createDirectPool() {
+  return createPool(env.databaseUrlUnpooled || env.databaseUrl, 2)
+}
+
+export const pool = createPool(env.databaseUrl, 10)
 
 export function isConnectionError(error) {
   if (!error) return false

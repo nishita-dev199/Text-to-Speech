@@ -20,3 +20,4 @@ coverage/
 *.sql.gz
 server/uploads/
 server/data/
+.neon

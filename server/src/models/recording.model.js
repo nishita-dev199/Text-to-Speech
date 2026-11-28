@@ -136,7 +136,8 @@ export async function createWithTranscript({
              recording_id, language, target_language, provider, text, translated_text, confidence_score, status
            )
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           RETURNING id, language, target_language, text, translated_text, confidence_score, status`,
+           RETURNING id, language, target_language, text, translated_text, confidence_score, status,
+                     pg_current_xact_id()::text AS txid`,
           [
             recording.id,
             transcript.language ?? 'auto',
@@ -182,6 +183,7 @@ export async function createWithTranscript({
           confidence_score: tr.confidence_score,
           transcript_status: tr.status,
           segments,
+          txid: tr.txid,
         }
       } catch (error) {
         await client.query('ROLLBACK')
@@ -207,7 +209,9 @@ export async function remove(id) {
   return withFallback(
     async () => {
       const { rows } = await query(
-        `DELETE FROM recordings WHERE id = $1 RETURNING id, storage_path`,
+        `DELETE FROM recordings
+          WHERE id = $1
+         RETURNING id, storage_path, pg_current_xact_id()::text AS txid`,
         [id],
       )
       return rows[0] ?? null

@@ -15,6 +15,12 @@ services:
         value: /tmp/stt-uploads
       - key: DATABASE_URL
         sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: NEON_REALTIME_URL
+        sync: false
+      - key: NEON_REALTIME_SECRET
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: SESSION_SECRET

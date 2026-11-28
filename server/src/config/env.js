@@ -54,13 +54,29 @@ export const env = {
     aiMaxRequests: toNumber(process.env.AI_RATE_LIMIT_MAX, 30),
   },
   databaseUrl: process.env.DATABASE_URL ?? null,
+  databaseUrlUnpooled: process.env.DATABASE_URL_UNPOOLED ?? null,
   dbSsl: toBoolean(process.env.DB_SSL, false),
   db: {
     host: process.env.DB_HOST ?? 'localhost',
     port: toNumber(process.env.DB_PORT, 5432),
-    name: process.env.DB_NAME ?? 'speech_to_text',
+    name: (() => {
+      const url = process.env.DATABASE_URL ?? process.env.DATABASE_URL_UNPOOLED
+      if (url) {
+        try {
+          const parsed = new URL(url).pathname.replace(/^\/+/, '')
+          if (parsed) return parsed
+        } catch {}
+      }
+      return process.env.DB_NAME ?? 'speech_to_text'
+    })(),
     user: process.env.DB_USER ?? 'stt_user',
     password: process.env.DB_PASSWORD ?? 'stt_password',
+  },
+  neon: {
+    branch: process.env.NEON_BRANCH ?? null,
+    branchId: process.env.NEON_BRANCH_ID ?? null,
+    realtimeUrl: process.env.NEON_REALTIME_URL ?? null,
+    realtimeSecret: process.env.NEON_REALTIME_SECRET ?? null,
   },
   localStoreFallback: toBoolean(process.env.LOCAL_STORE_FALLBACK, true),
   dataDir: resolvedDataDir,

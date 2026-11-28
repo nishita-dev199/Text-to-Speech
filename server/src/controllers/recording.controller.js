@@ -3,7 +3,7 @@ import { stat, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import env from '../config/env.js'
 import * as recordings from '../models/recording.model.js'
-import { transcribe, translateText } from '../services/index.js'
+import { isRealtimeConfigured, sealRecordingsLiveQuery, transcribe, translateText } from '../services/index.js'
 import ApiError from '../utils/ApiError.js'
 import asyncHandler from '../utils/asyncHandler.js'
 
@@ -34,6 +34,16 @@ export const listRecordings = asyncHandler(async (req, res) => {
   const limit = Number.isInteger(limitParam) && limitParam > 0 && limitParam <= 100 ? limitParam : 50
   const recordingList = await recordings.findAll(limit)
   res.json({ success: true, data: recordingList })
+})
+
+export const getRecordingsLiveQuery = asyncHandler(async (req, res) => {
+  if (!isRealtimeConfigured()) {
+    throw new ApiError(503, 'Realtime sync is not configured.')
+  }
+  const limitParam = Number(req.body?.limit ?? req.query?.limit)
+  const limit = Number.isInteger(limitParam) && limitParam > 0 && limitParam <= 100 ? limitParam : 50
+  const sealedQuery = await sealRecordingsLiveQuery(limit)
+  res.json({ success: true, data: sealedQuery })
 })
 
 export const getRecording = asyncHandler(async (req, res) => {
@@ -155,5 +165,11 @@ export const deleteRecording = asyncHandler(async (req, res) => {
   const filePath = resolveStoredFilePath(deleted.storage_path)
   if (filePath) await safeUnlink(filePath)
 
-  res.json({ success: true, data: { id: deleted.id } })
+  res.json({
+    success: true,
+    data: {
+      id: deleted.id,
+      ...(deleted.txid ? { txid: deleted.txid } : {}),
+    },
+  })
 })

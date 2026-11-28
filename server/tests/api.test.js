@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -6,6 +7,9 @@ import { after, before, describe, it } from 'node:test'
 
 const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'stt-test-'))
 process.env.LOCAL_STORE_FALLBACK = 'true'
+process.env.DATABASE_URL = ''
+process.env.DATABASE_URL_UNPOOLED = ''
+process.env.NEON_REALTIME_SECRET = `nrt_live_1${crypto.randomBytes(32).toString('base64url')}`
 process.env.DB_HOST = '127.0.0.1'
 process.env.DB_PORT = '1'
 process.env.UPLOAD_DIR = path.join(tempRoot, 'uploads')
@@ -220,5 +224,23 @@ describe('API endpoints', () => {
       isRequestAuthorized({ headers: { 'sec-websocket-protocol': 'stt-auth, invalid.token' } }),
       false,
     )
+  })
+
+  it('POST /api/recordings/live requires auth and returns a sealed live query', async () => {
+    const unauthRes = await fetch(`${baseUrl}/api/recordings/live`, { method: 'POST' })
+    assert.equal(unauthRes.status, 401)
+
+    const liveRes = await fetch(`${baseUrl}/api/recordings/live`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: sessionCookie },
+      body: JSON.stringify({ limit: 25 }),
+    })
+    assert.equal(liveRes.status, 200)
+    const liveBody = await liveRes.json()
+    assert.equal(liveBody.success, true)
+    assert.equal(typeof liveBody.data?.capability, 'string')
+    assert.ok(liveBody.data.capability.length > 0)
+    assert.equal(typeof liveBody.data?.expiresAt, 'number')
+    assert.equal(typeof liveBody.data?.queryFingerprint, 'string')
   })
 })

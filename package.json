@@ -25,5 +25,9 @@
   },
   "overrides": {
     "minimatch": "^11.0.9"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11"
   }
 }

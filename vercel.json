@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://BACKEND_URL/api/:path*"
+      "destination": "https://speak-the-text-api.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",

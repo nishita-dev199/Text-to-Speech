@@ -11,6 +11,7 @@ export const recordingsService = {
       body: { passcode },
     }),
   list: (limit = 50) => apiRequest(`/recordings?limit=${limit}`),
+  getLiveQuery: (limit = 50) => apiRequest('/recordings/live', { method: 'POST', body: { limit } }),
   getById: (id) => apiRequest(`/recordings/${id}`),
   create: (payload) => apiRequest('/recordings', { method: 'POST', body: payload }),
   remove: (id) => apiRequest(`/recordings/${id}`, { method: 'DELETE' }),
