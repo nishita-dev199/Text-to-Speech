@@ -25,7 +25,11 @@ export async function translateText({
     }
   }
 
-  if (sourceLanguage && sourceLanguage !== 'auto' && sourceLanguage === targetLanguage) {
+  if (
+    sourceLanguage &&
+    sourceLanguage !== 'auto' &&
+    sourceLanguage.split('-')[0].toLowerCase() === String(targetLanguage).split('-')[0].toLowerCase()
+  ) {
     return {
       translatedText: trimmed,
       detectedSourceLanguage: sourceLanguage,

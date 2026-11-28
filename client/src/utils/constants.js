@@ -27,6 +27,18 @@ export const TARGET_LANGUAGES = [
   ...SOURCE_LANGUAGES.filter((lang) => lang.id !== 'auto'),
 ]
 
+export function normalizeLanguageId(code) {
+  if (!code || String(code).toLowerCase() === 'auto') return 'auto'
+  const raw = String(code).trim().toLowerCase()
+  const match = SOURCE_LANGUAGES.find(
+    (lang) => lang.id.toLowerCase() === raw || lang.locale.toLowerCase() === raw,
+  )
+  if (match) return match.id
+  const base = raw.split('-')[0]
+  const baseMatch = SOURCE_LANGUAGES.find((lang) => lang.id.toLowerCase() === base)
+  return baseMatch ? baseMatch.id : String(code).trim()
+}
+
 export function getLanguageLabel(id) {
   if (!id || id === 'auto') return 'Auto-detect'
   const match = SOURCE_LANGUAGES.find(

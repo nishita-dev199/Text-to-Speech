@@ -11,8 +11,17 @@ import {
 } from '../components/speech/index.js'
 import { useHistory, useLiveTranslation, useSpeechToText } from '../hooks/index.js'
 import { recordingsService } from '../services/recordings.js'
-import { getLanguageLabel } from '../utils/constants.js'
+import { getLanguageLabel, normalizeLanguageId } from '../utils/constants.js'
 import { countWords, downloadText } from '../utils/format.js'
+
+function buildSessionSignature(sourceText, translatedText, targetLanguage, hasAudio) {
+  return JSON.stringify([
+    String(sourceText ?? '').trim(),
+    String(translatedText ?? '').trim(),
+    String(targetLanguage ?? 'none'),
+    Boolean(hasAudio),
+  ])
+}
 
 export default function HomePage() {
   const [sourceLanguage, setSourceLanguage] = useState('auto')
@@ -37,6 +46,8 @@ export default function HomePage() {
   const [unlocking, setUnlocking] = useState(false)
 
   const toastTimerRef = useRef(0)
+  const lastSavedSignatureRef = useRef('')
+  const savedBlobRef = useRef(null)
 
   const speech = useSpeechToText({
     languageId: sourceLanguage,
@@ -103,9 +114,11 @@ export default function HomePage() {
 
   useEffect(() => {
     if (speech.isListening || !speech.recordedBlob) return
+    if (speech.recordedBlob === savedBlobRef.current) return
     if (speech.finalText.trim() || !serverHealth.geminiConfigured) return
 
     let cancelled = false
+    savedBlobRef.current = speech.recordedBlob
     setIsUploading(true)
     const ext = speech.recordedMimeType.includes('ogg')
       ? 'ogg'
@@ -127,17 +140,29 @@ export default function HomePage() {
       .then((recordingResponse) => {
         if (cancelled || !recordingResponse?.data) return
         const record = recordingResponse.data
-        speech.setFinalText(record.transcript_text || '')
+        const sourceText = record.transcript_text || ''
+        const translatedText = record.translated_text || ''
+        speech.setFinalText(sourceText)
         if (record.language) speech.setDetectedLanguage(record.language)
         setSegments(record.segments ?? [])
-        if (record.translated_text) {
-          translation.hydrate(record.translated_text, record.language)
+        if (translatedText) {
+          translation.hydrate(translatedText, record.language, sourceText, targetLanguage)
         }
+        savedBlobRef.current = speech.recordedBlob
+        lastSavedSignatureRef.current = buildSessionSignature(
+          sourceText,
+          translatedText,
+          targetLanguage,
+          record.has_audio ?? true,
+        )
         history.addRecord(record)
         showToast('Transcribed and saved')
       })
       .catch((err) => {
-        if (!cancelled) speech.setError(err.message || 'Could not transcribe recorded audio.')
+        if (!cancelled) {
+          savedBlobRef.current = null
+          speech.setError(err.message || 'Could not transcribe recorded audio.')
+        }
       })
       .finally(() => {
         if (!cancelled) setIsUploading(false)
@@ -167,10 +192,33 @@ export default function HomePage() {
     return parts.join('\n\n')
   }, [sourceLanguage, targetLanguage, speech.detectedLanguage, speech.finalText, translation.translated])
 
+  const hasUnsavedSession = () => {
+    if (!speech.finalText.trim() && !speech.recordedBlob) return false
+    const hasNewBlob = Boolean(speech.recordedBlob && speech.recordedBlob !== savedBlobRef.current)
+    if (hasNewBlob) return true
+    const signature = buildSessionSignature(
+      speech.finalText,
+      translation.translated,
+      targetLanguage,
+      Boolean(speech.recordedBlob),
+    )
+    return lastSavedSignatureRef.current !== signature
+  }
+
   const handleSave = async () => {
-    if (!speech.finalText.trim() && !speech.recordedBlob) return
+    if (isSaving || (!speech.finalText.trim() && !speech.recordedBlob)) return false
+    if (!hasUnsavedSession()) {
+      showToast('Already saved to recordings')
+      return false
+    }
     setIsSaving(true)
     try {
+      const signature = buildSessionSignature(
+        speech.finalText,
+        translation.translated,
+        targetLanguage,
+        Boolean(speech.recordedBlob),
+      )
       await history.saveSession({
         language: speech.detectedLanguage || sourceLanguage,
         targetLanguage,
@@ -181,18 +229,24 @@ export default function HomePage() {
         mimeType: speech.recordedMimeType || 'audio/webm',
         mode,
       })
+      savedBlobRef.current = speech.recordedBlob
+      lastSavedSignatureRef.current = signature
       showToast('Saved to recordings')
+      return true
     } catch (err) {
       showToast(err.message || 'Save failed')
+      return false
     } finally {
       setIsSaving(false)
     }
   }
 
   const handleClear = async () => {
-    if (speech.finalText.trim() || speech.recordedBlob) {
+    if (hasUnsavedSession()) {
       await handleSave()
     }
+    savedBlobRef.current = null
+    lastSavedSignatureRef.current = ''
     speech.reset()
     translation.reset()
     setSegments([])
@@ -213,14 +267,23 @@ export default function HomePage() {
 
       const recordingResponse = await recordingsService.create(formData)
       const record = recordingResponse.data
-      speech.setFinalText(record.transcript_text || '')
+      const sourceText = record.transcript_text || ''
+      const translatedText = record.translated_text || ''
+      speech.setFinalText(sourceText)
       if (record.language) speech.setDetectedLanguage(record.language)
       setSegments(record.segments ?? [])
-      if (record.translated_text) {
-        translation.hydrate(record.translated_text, record.language)
+      if (translatedText) {
+        translation.hydrate(translatedText, record.language, sourceText, targetLanguage)
       } else {
         translation.reset()
       }
+      savedBlobRef.current = null
+      lastSavedSignatureRef.current = buildSessionSignature(
+        sourceText,
+        translatedText,
+        targetLanguage,
+        record.has_audio ?? true,
+      )
       history.addRecord(record)
       showToast('Audio file transcribed')
     } catch (err) {
@@ -259,12 +322,21 @@ export default function HomePage() {
   const restore = async (item) => {
     speech.stop()
     const full = (await history.loadRecord(item.id)) || item
-    setSourceLanguage(full.language && full.language !== 'auto' ? full.language : 'auto')
+    const normalizedSource = normalizeLanguageId(full.language)
+    const nextTarget = full.targetLanguage || targetLanguage
+    setSourceLanguage(normalizedSource && normalizedSource !== 'auto' ? normalizedSource : 'auto')
     if (full.targetLanguage) setTargetLanguage(full.targetLanguage)
     speech.setFinalText(full.source || '')
     speech.setDetectedLanguage(full.language || '')
     setSegments(full.segments ?? [])
-    translation.hydrate(full.translated || '', full.language || '')
+    translation.hydrate(full.translated || '', full.language || '', full.source || '', nextTarget)
+    savedBlobRef.current = null
+    lastSavedSignatureRef.current = buildSessionSignature(
+      full.source || '',
+      full.translated || '',
+      nextTarget,
+      full.hasAudio,
+    )
     setHistoryOpen(false)
   }
 

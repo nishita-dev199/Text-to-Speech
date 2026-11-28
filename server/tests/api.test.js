@@ -88,6 +88,15 @@ describe('Security middleware', () => {
 })
 
 describe('API endpoints', () => {
+  it('GET / returns API service status', async () => {
+    const res = await fetch(`${baseUrl}/`)
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.equal(body.success, true)
+    assert.equal(body.data.service, 'speak-the-text-api')
+    assert.equal(body.data.status, 'ok')
+  })
+
   it('GET /api/health returns minimal status without exposing models or db mode', async () => {
     const res = await fetch(`${baseUrl}/api/health`)
     assert.equal(res.status, 200)

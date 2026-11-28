@@ -9,7 +9,7 @@ export function useLiveTranslation(sourceText, sourceLanguage = 'auto', targetLa
 
   const requestIdRef = useRef(0)
   const abortRef = useRef(null)
-  const skipNextEffectRef = useRef(false)
+  const hydratedSnapshotRef = useRef(null)
 
   const cancelInFlight = useCallback(() => {
     if (abortRef.current) {
@@ -19,12 +19,14 @@ export function useLiveTranslation(sourceText, sourceLanguage = 'auto', targetLa
   }, [])
 
   useEffect(() => {
-    if (skipNextEffectRef.current) {
-      skipNextEffectRef.current = false
-      return undefined
-    }
-
     const trimmed = sourceText.trim()
+    const hydrated = hydratedSnapshotRef.current
+    if (hydrated) {
+      hydratedSnapshotRef.current = null
+      if (hydrated.targetLanguage === targetLanguage && (!hydrated.sourceText || hydrated.sourceText === trimmed)) {
+        return undefined
+      }
+    }
     if (!trimmed || !targetLanguage || targetLanguage === 'none') {
       cancelInFlight()
       setTranslated('')
@@ -34,7 +36,10 @@ export function useLiveTranslation(sourceText, sourceLanguage = 'auto', targetLa
       return undefined
     }
 
-    if (sourceLanguage !== 'auto' && sourceLanguage === targetLanguage) {
+    if (
+      sourceLanguage !== 'auto' &&
+      sourceLanguage.split('-')[0].toLowerCase() === String(targetLanguage).split('-')[0].toLowerCase()
+    ) {
       cancelInFlight()
       setTranslated(trimmed)
       setDetectedSourceLanguage(sourceLanguage)
@@ -87,6 +92,7 @@ export function useLiveTranslation(sourceText, sourceLanguage = 'auto', targetLa
   const reset = useCallback(() => {
     requestIdRef.current += 1
     cancelInFlight()
+    hydratedSnapshotRef.current = null
     setTranslated('')
     setDetectedSourceLanguage('')
     setErrorMessage('')
@@ -94,16 +100,21 @@ export function useLiveTranslation(sourceText, sourceLanguage = 'auto', targetLa
   }, [cancelInFlight])
 
   const hydrate = useCallback(
-    (nextTranslated, detectedLang = '') => {
+    (nextTranslated, detectedLang = '', hydratedSourceText = sourceText, hydratedTarget = targetLanguage) => {
       requestIdRef.current += 1
       cancelInFlight()
-      skipNextEffectRef.current = true
+      hydratedSnapshotRef.current = nextTranslated
+        ? {
+            sourceText: String(hydratedSourceText ?? '').trim(),
+            targetLanguage: hydratedTarget,
+          }
+        : null
       setTranslated(nextTranslated || '')
       setDetectedSourceLanguage(detectedLang)
       setErrorMessage('')
       setStatus(nextTranslated ? 'ready' : 'idle')
     },
-    [cancelInFlight],
+    [cancelInFlight, sourceText, targetLanguage],
   )
 
   return { translated, detectedSourceLanguage, status, errorMessage, reset, hydrate }
